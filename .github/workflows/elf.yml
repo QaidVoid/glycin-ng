@@ -1,0 +1,59 @@
+name: elf
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  elf:
+    name: shared library symbols (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - name: Build
+        run: cargo build --locked --release -p glycin-ng-c -p glycin-ng-libglycin-shim
+      - name: Check exports, imports and dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail=0
+
+          syms() {
+            readelf -W --dyn-syms "$1" | awk -v want="$2" '
+              $1 ~ /^[0-9]+:$/ && $8 != "" {
+                defined = $7 != "UND"
+                if ((want == "def" && defined && $5 != "LOCAL") || (want == "und" && !defined)) {
+                  sub(/@.*/, "", $8); print $8
+                }
+              }'
+          }
+
+          check() {
+            local lib=$1 prefix=$2 needed=$3
+            local bad
+            bad=$(syms "$lib" def | grep -v "^$prefix" || true)
+            if [ -n "$bad" ]; then echo "::error::$lib exports outside $prefix*:"; echo "$bad"; fail=1; fi
+            bad=$(syms "$lib" und | grep -E '^(r?dav1d|aom|avif)_' || true)
+            if [ -n "$bad" ]; then echo "::error::$lib imports codec symbols:"; echo "$bad"; fail=1; fi
+            bad=$(readelf -W --dynamic "$lib" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | grep -vxE "$needed" || true)
+            if [ -n "$bad" ]; then echo "::error::$lib has unexpected NEEDED entries:"; echo "$bad"; fail=1; fi
+          }
+
+          base='libc\.so\.6|libm\.so\.6|libgcc_s\.so\.1|ld-linux-[a-z0-9_-]+\.so\.[0-9]+'
+          check target/release/libglycin_ng.so glycin_ng_ "$base"
+          check target/release/libglycin_2.so gly_ "$base|libglycin_ng\.so"
+
+          soname=$(readelf -W --dynamic target/release/libglycin_2.so | sed -n 's/.*(SONAME).*\[\(.*\)\]/\1/p')
+          if [ "$soname" != libglycin-2.so.0 ]; then echo "::error::shim SONAME is '$soname'"; fail=1; fi
+
+          exit $fail
