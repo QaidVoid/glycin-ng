@@ -132,10 +132,10 @@ OpenEXR images are returned as 16 or 32-bit floating point. AVIF
 supports alpha and 10 and 12-bit images. SVG includes GTK's symbolic
 icons.
 
-HEIF and camera RAW are not supported because there is no
-permissively licensed Rust decoder for them yet. AVIF image grids and
-animation tracks are not decoded. For an animated AVIF, only the
-primary still image is shown.
+HEIC and camera RAW are not supported because there is no
+permissively licensed Rust decoder for them yet. AVIF image grids,
+animation tracks and layer selection (`lsel`) are not supported. For
+an animated AVIF, only the primary still image is shown.
 
 `glycin-ng-rav1d` is a fork of [rav1d](https://github.com/memorysafety/rav1d)
 that tracks upstream `main` and keeps the AV1 decoder's C symbols out

@@ -105,6 +105,7 @@ struct Extent {
 #[derive(Debug, Default)]
 struct Location {
     construction_method: u8,
+    data_reference_index: u16,
     base_offset: u64,
     extents: Vec<Extent>,
 }
@@ -119,7 +120,10 @@ enum Property {
     Clap(Clap),
     A1op(u8),
     Lsel(u16),
+    /// Recognised but not needed for decoding.
     Other,
+    /// Not recognised. Rejected when marked essential.
+    Unknown,
 }
 
 #[derive(Default)]
@@ -129,7 +133,7 @@ struct Meta<'a> {
     locations: Vec<(u32, Location)>,
     references: Vec<([u8; 4], u32, Vec<u32>)>,
     properties: Vec<Property>,
-    associations: Vec<(u32, Vec<u16>)>,
+    associations: Vec<(u32, Vec<(u16, bool)>)>,
     idat: &'a [u8],
 }
 
@@ -169,7 +173,9 @@ pub(super) fn parse(file: &[u8]) -> Result<Avif<'_>> {
         .map(|(_, from, _)| *from)
         .find(|id| {
             meta.item_type(*id) == Some(*b"av01")
-                && meta.props(*id).any(|p| matches!(p, Property::AuxC(true)))
+                && meta
+                    .props(*id)
+                    .any(|(p, _)| matches!(p, Property::AuxC(true)))
         });
     let alpha = alpha_id.map(|id| meta.item(file, id)).transpose()?;
     let premultiplied = alpha_id.is_some_and(|a| {
@@ -194,18 +200,23 @@ impl<'a> Meta<'a> {
             .map(|(_, t)| *t)
     }
 
-    fn props(&self, id: u32) -> impl Iterator<Item = &Property> {
+    fn props(&self, id: u32) -> impl Iterator<Item = (&Property, bool)> {
         let at = self.associations.partition_point(|(i, _)| *i < id);
         self.associations[at..]
             .iter()
             .take_while(move |(i, _)| *i == id)
             .flat_map(|(_, idx)| idx.iter())
-            .filter_map(|&i| self.properties.get((i as usize).checked_sub(1)?))
+            .filter_map(|&(i, essential)| {
+                Some((
+                    self.properties.get((i as usize).checked_sub(1)?)?,
+                    essential,
+                ))
+            })
     }
 
     fn item(&self, file: &'a [u8], id: u32) -> Result<Item<'a>> {
         let mut props = Props::default();
-        for p in self.props(id) {
+        for (p, essential) in self.props(id) {
             match p {
                 Property::Ispe(w, h) => (props.width, props.height) = (*w, *h),
                 Property::Colr(c) => {
@@ -223,7 +234,13 @@ impl<'a> Meta<'a> {
                     });
                 }
                 Property::Lsel(_) => {}
-                Property::AuxC(_) | Property::Other => {}
+                Property::Unknown if essential => {
+                    return Err(Error::Decoder {
+                        format: "avif",
+                        message: "unsupported essential item property".into(),
+                    });
+                }
+                Property::AuxC(_) | Property::Other | Property::Unknown => {}
             }
         }
         if props.width == 0 || props.height == 0 {
@@ -236,6 +253,12 @@ impl<'a> Meta<'a> {
             .find(|(i, _)| *i == id)
             .map(|(_, l)| l)
             .ok_or_else(|| malformed("item has no location"))?;
+        if loc.data_reference_index != 0 {
+            return Err(Error::Decoder {
+                format: "avif",
+                message: "item data in an external file is not supported".into(),
+            });
+        }
         let source = match loc.construction_method {
             0 => file,
             1 => self.idat,
@@ -339,7 +362,7 @@ fn parse_iloc(body: &[u8], meta: &mut Meta) -> Result<()> {
         } else {
             0
         };
-        let _data_reference_index = read_u16(&mut r)?;
+        let data_reference_index = read_u16(&mut r)?;
         let base_offset = read_sized(&mut r, base_offset_size)?;
         let extent_count = read_u16(&mut r)?;
         if index_size + offset_size + length_size == 0 && extent_count > 1 {
@@ -356,6 +379,7 @@ fn parse_iloc(body: &[u8], meta: &mut Meta) -> Result<()> {
             id,
             Location {
                 construction_method,
+                data_reference_index,
                 base_offset,
                 extents,
             },
@@ -400,7 +424,10 @@ fn parse_ipco(mut body: &[u8], meta: &mut Meta) -> Result<()> {
             b"colr" => Property::Colr(parse_colr(b)?),
             b"irot" => Property::Irot(b.first().copied().unwrap_or(0) & 3),
             b"imir" => Property::Imir(b.first().copied().unwrap_or(0) & 1),
-            b"a1op" => Property::A1op(take(&mut { b }, 1)?[0]),
+            b"a1op" => match take(&mut { b }, 1)?[0] {
+                op @ 0..=31 => Property::A1op(op),
+                _ => return Err(malformed("a1op operating point out of range")),
+            },
             b"lsel" => Property::Lsel(read_u16(&mut { b })?),
             b"clap" => {
                 let mut r = b;
@@ -417,7 +444,10 @@ fn parse_ipco(mut body: &[u8], meta: &mut Meta) -> Result<()> {
                 let urn = r.split(|&c| c == 0).next().unwrap_or(r);
                 Property::AuxC(ALPHA_URNS.contains(&urn))
             }
-            _ => Property::Other,
+            b"av1C" | b"pixi" | b"pasp" | b"a1lx" | b"clli" | b"mdcv" | b"cclv" | b"amve" => {
+                Property::Other
+            }
+            _ => Property::Unknown,
         };
         meta.properties.push(prop);
         body = rest;
@@ -456,12 +486,14 @@ fn parse_ipma(body: &[u8], meta: &mut Meta) -> Result<()> {
         let n = take(&mut r, 1)?[0];
         let mut indices = Vec::with_capacity(n as usize);
         for _ in 0..n {
-            let index = if flags & 1 != 0 {
-                read_u16(&mut r)? & 0x7fff
+            let (index, essential) = if flags & 1 != 0 {
+                let v = read_u16(&mut r)?;
+                (v & 0x7fff, v & 0x8000 != 0)
             } else {
-                (take(&mut r, 1)?[0] & 0x7f) as u16
+                let v = take(&mut r, 1)?[0];
+                ((v & 0x7f) as u16, v & 0x80 != 0)
             };
-            indices.push(index);
+            indices.push((index, essential));
         }
         meta.associations.push((id, indices));
     }

@@ -94,13 +94,24 @@ pub(super) fn decode(extents: &[&[u8]], max_pixels: u64, operating_point: u8) ->
     if data.is_empty() {
         return Err(Error::Malformed("empty av1 item".into()));
     }
-    match decoder.send_data(data, None, None, None) {
-        Ok(()) | Err(Rav1dError::TryAgain) => {}
+    let mut pending = match decoder.send_data(data, None, None, None) {
+        Ok(()) => false,
+        Err(Rav1dError::TryAgain) => true,
         Err(e) => return Err(map_err(e)),
+    };
+    loop {
+        match decoder.get_picture() {
+            Ok(picture) => return Ok(Picture(picture)),
+            Err(Rav1dError::TryAgain) if pending => {
+                pending = match decoder.send_pending_data() {
+                    Ok(()) => false,
+                    Err(Rav1dError::TryAgain) => true,
+                    Err(e) => return Err(map_err(e)),
+                };
+            }
+            Err(e) => return Err(map_err(e)),
+        }
     }
-
-    let picture = decoder.get_picture().map_err(map_err)?;
-    Ok(Picture(picture))
 }
 
 fn map_err(e: Rav1dError) -> Error {

@@ -188,6 +188,40 @@ mod tests {
         assert_eq!(pixel(&image, 39, 29), [196, 175, 0]);
     }
 
+    /// `clap.avif` with its essential `clap` property (box type at
+    /// offset 248) renamed to `ty`, keeping `first` as the first body
+    /// byte.
+    fn retyped_clap(ty: &[u8; 4], first: u8) -> Vec<u8> {
+        let mut bytes = include_bytes!("../../tests/data/clap.avif").to_vec();
+        bytes[248..252].copy_from_slice(ty);
+        bytes[252] = first;
+        bytes
+    }
+
+    #[test]
+    fn a1op_out_of_range_is_malformed() {
+        let image = decode(&retyped_clap(b"a1op", 31), &opts()).unwrap();
+        assert_eq!((image.width(), image.height()), (64, 48));
+        for op in [32, 255] {
+            let err = decode(&retyped_clap(b"a1op", op), &opts()).unwrap_err();
+            assert!(matches!(err, Error::Malformed(_)), "{op}: {err:?}");
+        }
+    }
+
+    #[test]
+    fn unknown_essential_property_is_rejected() {
+        let err = decode(&retyped_clap(b"zzzz", 0), &opts()).unwrap_err();
+        assert!(matches!(err, Error::Decoder { .. }), "{err:?}");
+    }
+
+    #[test]
+    fn external_item_data_is_rejected() {
+        let mut bytes = include_bytes!("../../tests/data/clap.avif").to_vec();
+        bytes[110] = 1;
+        let err = decode(&bytes, &opts()).unwrap_err();
+        assert!(matches!(err, Error::Decoder { .. }), "{err:?}");
+    }
+
     #[test]
     fn corrupt_av1_payload_is_an_error() {
         let err = decode(include_bytes!("../../tests/data/corrupt-av1.avif"), &opts()).unwrap_err();
