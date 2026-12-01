@@ -21,7 +21,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly
       - name: Build
-        run: cargo build --locked --release -p glycin-ng-c -p glycin-ng-libglycin-shim
+        run: |
+          cargo build --locked --release -p glycin-ng-c
+          cargo build --locked --release -p glycin-ng-libglycin-shim
       - name: Check exports, imports and dependencies
         shell: bash
         run: |
