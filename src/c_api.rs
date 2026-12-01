@@ -536,6 +536,7 @@ fn format_name_cstr(name: &'static str) -> *const c_char {
         ("dds", c"dds"),
         ("jxl", c"jxl"),
         ("svg", c"svg"),
+        ("avif", c"avif"),
     ];
     for (rust, cstr) in NAMES {
         if *rust == name {
@@ -883,6 +884,8 @@ pub const GLYCIN_NG_KFMT_DDS: c_uint = 12;
 pub const GLYCIN_NG_KFMT_JXL: c_uint = 13;
 /// Known-format constant: SVG.
 pub const GLYCIN_NG_KFMT_SVG: c_uint = 14;
+/// Known-format constant: AVIF.
+pub const GLYCIN_NG_KFMT_AVIF: c_uint = 15;
 
 fn c_uint_to_format(value: c_uint) -> Option<KnownFormat> {
     Some(match value {
@@ -900,6 +903,7 @@ fn c_uint_to_format(value: c_uint) -> Option<KnownFormat> {
         GLYCIN_NG_KFMT_DDS => KnownFormat::Dds,
         GLYCIN_NG_KFMT_JXL => KnownFormat::Jxl,
         GLYCIN_NG_KFMT_SVG => KnownFormat::Svg,
+        GLYCIN_NG_KFMT_AVIF => KnownFormat::Avif,
         _ => return None,
     })
 }
@@ -920,6 +924,7 @@ fn format_to_c_uint(f: KnownFormat) -> c_uint {
         KnownFormat::Dds => GLYCIN_NG_KFMT_DDS,
         KnownFormat::Jxl => GLYCIN_NG_KFMT_JXL,
         KnownFormat::Svg => GLYCIN_NG_KFMT_SVG,
+        KnownFormat::Avif => GLYCIN_NG_KFMT_AVIF,
     }
 }
 

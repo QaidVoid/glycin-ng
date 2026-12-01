@@ -175,6 +175,21 @@ fn svg_format_name_round_trips_through_c_abi() {
     unsafe { glycin_ng_image_free(image) };
 }
 
+#[cfg(feature = "avif")]
+#[test]
+fn avif_format_name_round_trips_through_c_abi() {
+    let bytes = include_bytes!("data/lossless.avif");
+    let loader = unsafe { glycin_ng_loader_new_bytes(bytes.as_ptr(), bytes.len()) };
+    assert!(!loader.is_null());
+    let image = unsafe { glycin_ng_loader_load(loader) };
+    assert!(!image.is_null(), "avif decode failed");
+    let name_ptr = unsafe { glycin_ng_image_format_name(image) };
+    assert!(!name_ptr.is_null(), "format_name returned NULL for avif");
+    let name = unsafe { CStr::from_ptr(name_ptr) }.to_str().unwrap();
+    assert_eq!(name, "avif");
+    unsafe { glycin_ng_image_free(image) };
+}
+
 #[test]
 fn decode_garbage_returns_null_with_error_message() {
     let bytes = b"not a png at all".to_vec();
