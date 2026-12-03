@@ -54,6 +54,9 @@ decode engine, ~5.8 MiB). The second produces
 `libglycin_ng.so`. The shim resolves any caller's
 `NEEDED libglycin-2.so.0` cleanly.
 
+Like upstream `libglycin`, the shim links GLib, GObject and GIO, so
+building it needs their development files.
+
 ## Install (drop-in)
 
 ```

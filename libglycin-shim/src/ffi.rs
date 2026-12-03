@@ -1,9 +1,8 @@
 //! Subset of GLib / GObject / GIO FFI this shim needs.
 //!
-//! Symbols are resolved by the host process at `dlopen` time (Arch's
-//! `libgdk_pixbuf-2.0.so.0` already links these). Test builds use
-//! the stubs in [`test_stubs`] so the test binary does not try to
-//! load `libgobject-2.0` etc.
+//! The shim links GLib, GObject and GIO itself (see `build.rs`).
+//! Test builds use the stubs in [`test_stubs`] instead, so tests do
+//! not depend on a working GObject type system.
 
 #![allow(non_camel_case_types)]
 
