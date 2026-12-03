@@ -545,7 +545,7 @@ dependencies = [
 
 [[package]]
 name = "glycin-ng"
-version = "0.5.4"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "criterion",
@@ -569,21 +569,21 @@ dependencies = [
 
 [[package]]
 name = "glycin-ng-c"
-version = "0.5.4"
+version = "0.6.0"
 dependencies = [
  "glycin-ng",
 ]
 
 [[package]]
 name = "glycin-ng-libglycin-shim"
-version = "0.5.4"
+version = "0.6.0"
 dependencies = [
  "bitflags",
 ]
 
 [[package]]
 name = "glycin-ng-librsvg-shim"
-version = "0.5.4"
+version = "0.6.0"
 
 [[package]]
 name = "glycin-ng-rav1d"

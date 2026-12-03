@@ -1,7 +1,7 @@
 # Maintainer: Rabindra Dhakal <contact@qaidvoid.dev>
 
 pkgname=glycin-ng-librsvg
-pkgver=0.5.4
+pkgver=0.6.0
 pkgrel=1
 pkgdesc="librsvg-2.so.2 compat shim backed by glycin-ng's SVG engine"
 arch=('x86_64' 'aarch64')
@@ -9,7 +9,7 @@ url=https://github.com/QaidVoid/glycin-ng
 license=('MIT' 'Apache-2.0')
 # Upstream librsvg ABI version this shim implements; used for the
 # provides below, the pkg-config file, and the headers fetched below.
-_librsvg_ver=2.62.3
+_librsvg_ver=2.63.4
 # The shim talks to libglycin_ng.so over an internal, unversioned C
 # ABI, so it is pinned to the exact engine release it was built with.
 depends=('cairo' 'glib2' 'glibc' 'libgcc' "glycin-ng=$pkgver")

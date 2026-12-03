@@ -1,3 +1,12 @@
+## 0.6.0 — 2026-12-03
+
+### Bug Fixes
+
+- **shim:** Link GLib, GObject and GIO directly (#40)
+
+### Features
+
+- Decode AVIF with an in-house HEIF parser and rav1d (#39)
 
 ## 0.5.4 — 2026-11-18
 

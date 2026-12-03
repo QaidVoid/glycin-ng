@@ -49,12 +49,12 @@ pub static rsvg_major_version: std::ffi::c_uint = 2;
 /// Minor component of the librsvg ABI version this shim provides.
 #[unsafe(no_mangle)]
 #[allow(non_upper_case_globals)]
-pub static rsvg_minor_version: std::ffi::c_uint = 62;
+pub static rsvg_minor_version: std::ffi::c_uint = 63;
 
 /// Micro component of the librsvg ABI version this shim provides.
 #[unsafe(no_mangle)]
 #[allow(non_upper_case_globals)]
-pub static rsvg_micro_version: std::ffi::c_uint = 0;
+pub static rsvg_micro_version: std::ffi::c_uint = 4;
 
 /// Deprecated no-op, matching upstream.
 #[unsafe(no_mangle)]
