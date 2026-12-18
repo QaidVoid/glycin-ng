@@ -72,7 +72,7 @@ optional = true
 [dependencies.resvg]
 version = "0.48"
 default-features = false
-features = ["svgz", "text"]
+features = ["svgz", "text", "raster-images"]
 optional = true
 
 [dependencies.tiff]
