@@ -606,6 +606,17 @@ mod tests {
     }
 
     #[test]
+    fn renders_embedded_webp_image() {
+        // Without resvg's `raster-images` feature, <image> elements
+        // are silently skipped and the output is fully transparent.
+        let bytes = br#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="4" height="4"><image width="4" height="4" xlink:href="data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"/></svg>"#;
+        let image = decode(bytes, &opts()).unwrap();
+        let data = image.first_frame().unwrap().texture().data();
+        let alpha_set = data.as_chunks::<4>().0.iter().filter(|p| p[3] != 0).count();
+        assert!(alpha_set > 0, "expected embedded WebP to be rendered");
+    }
+
+    #[test]
     fn render_size_hint_scales_output() {
         // 4x4 SVG rendered at 32x32 via the hint. The vector grid
         // should fill the full pixmap, every pixel opaque red.
