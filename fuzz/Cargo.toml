@@ -11,6 +11,8 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 glycin-ng = { path = ".." }
 
+[workspace]
+
 [[bin]]
 name = "sniff"
 path = "fuzz_targets/sniff.rs"
