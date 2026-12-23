@@ -1,3 +1,10 @@
+## 0.6.1 — 2026-12-23
+
+### Bug Fixes
+
+- **fuzz:** Make the fuzz crate its own workspace
+- **svg:** Enable resvg raster-images for embedded images (#41)
+
 ## 0.6.0 — 2026-12-03
 
 ### Bug Fixes
