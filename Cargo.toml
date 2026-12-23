@@ -15,7 +15,7 @@ members = [".", "c-api", "libglycin-shim", "librsvg-shim"]
 [workspace.package]
 version = "0.6.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 
 [lib]
@@ -33,10 +33,10 @@ harness = false
 name = "sandbox_overhead"
 
 [dependencies]
-base64 = { version = "0.22.1", optional = true }
+base64 = { version = "0.23.1", optional = true }
 fontdb = { version = "0.24", default-features = false, features = ["fs", "memmap"], optional = true }
 glycin-ng-rav1d = { version = "1.1.1", default-features = false, features = ["bitdepth_8", "bitdepth_16"], optional = true }
-quick-xml = { version = "0.41.0", optional = true }
+quick-xml = { version = "0.43.0", optional = true }
 thiserror = "2"
 
 [dependencies.gif]
@@ -70,9 +70,9 @@ version = "0.4"
 optional = true
 
 [dependencies.resvg]
-version = "0.48"
+version = "0.51"
 default-features = false
-features = ["svgz", "text", "raster-images"]
+features = ["svgz", "text", "memmap-fonts", "raster-images"]
 optional = true
 
 [dependencies.tiff]

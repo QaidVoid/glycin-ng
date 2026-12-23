@@ -1364,7 +1364,7 @@ pub mod svg {
         // condition must match `parse_tree`'s, so a document that
         // will use the database always finds it ready.
         if opts.system_fonts && svg::references_text(&bytes) {
-            let _ = svg::system_fontdb();
+            let _ = svg::system_fonts();
         }
         // Resolving external references needs real file access and
         // landlock carries no allowlist, so it is dropped only when

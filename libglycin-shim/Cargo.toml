@@ -13,4 +13,4 @@ name = "glycin_2"
 path = "src/lib.rs"
 
 [dependencies]
-bitflags = "2.13.0"
+bitflags = "2.13.2"

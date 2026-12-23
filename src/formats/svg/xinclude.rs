@@ -122,25 +122,26 @@ fn memchr_subseq(hay: &[u8], needle: &[u8]) -> bool {
 }
 
 fn is_xinclude_start(e: &BytesStart<'_>) -> bool {
-    matches!(e.name().as_ref(), b"xi:include" | b"include")
+    matches!(e.name().as_ref(), "xi:include" | "include")
 }
 
 fn is_xinclude_end(e: &BytesEnd<'_>) -> bool {
-    matches!(e.name().as_ref(), b"xi:include" | b"include")
+    matches!(e.name().as_ref(), "xi:include" | "include")
 }
 
 fn extract_data_uri_payload<'a>(e: &BytesStart<'a>) -> Option<Vec<u8>> {
     for attr in e.attributes().with_checks(false).flatten() {
-        if attr.key.as_ref() != b"href" {
+        if attr.key.as_ref() != "href" {
             continue;
         }
-        // attr.value is a Cow<[u8]> with XML escapes already
+        // attr.value is a Cow<str> with XML escapes already
         // resolved against the document's encoding. `decode` would
         // turn entity refs into UTF-8, but the href is a base64
         // data URI so it has no entities to decode in practice.
         let v = attr.value.as_ref();
-        let payload = strip_prefix(v, b"data:text/xml;base64,")
-            .or_else(|| strip_prefix(v, b"data:image/svg+xml;base64,"))?;
+        let payload = v
+            .strip_prefix("data:text/xml;base64,")
+            .or_else(|| v.strip_prefix("data:image/svg+xml;base64,"))?;
         return base64::engine::general_purpose::STANDARD
             .decode(payload)
             .ok();

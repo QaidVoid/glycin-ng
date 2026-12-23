@@ -78,7 +78,7 @@ pub(super) fn strip(input: &[u8]) -> Option<Vec<u8>> {
                     writer.write_event(Event::End(e.clone())).ok()?;
                 }
             }
-            Event::Text(ref t) if t.iter().all(|b| b.is_ascii_whitespace()) => {
+            Event::Text(ref t) if t.bytes().all(|b| b.is_ascii_whitespace()) => {
                 // Whitespace alone does not make a group non-empty;
                 // hold it so it is dropped along with the group.
                 if pending.is_empty() {
@@ -104,8 +104,8 @@ fn flush(pending: &mut Vec<BytesStart<'static>>, writer: &mut Writer<&mut Vec<u8
     Some(())
 }
 
-fn is_group(name: &[u8]) -> bool {
-    name == b"g" || name.ends_with(b":g")
+fn is_group(name: &str) -> bool {
+    name == "g" || name.ends_with(":g")
 }
 
 /// A group is removable when nothing can paint through it and no one
@@ -113,8 +113,8 @@ fn is_group(name: &[u8]) -> bool {
 fn removable(e: &BytesStart<'_>, document: &[u8]) -> bool {
     for attr in e.attributes().with_checks(false).flatten() {
         match attr.key.as_ref() {
-            b"filter" => return false,
-            b"id" if is_referenced(&attr.value, document) => return false,
+            "filter" => return false,
+            "id" if is_referenced(&attr.value, document) => return false,
             _ => {}
         }
     }
@@ -123,13 +123,13 @@ fn removable(e: &BytesStart<'_>, document: &[u8]) -> bool {
 
 /// Whether `#id` appears anywhere in the document, which would mean
 /// a `use`, `mask`, `clip-path` or similar points at this group.
-fn is_referenced(id: &[u8], document: &[u8]) -> bool {
+fn is_referenced(id: &str, document: &[u8]) -> bool {
     if id.is_empty() {
         return false;
     }
     let mut needle = Vec::with_capacity(id.len() + 1);
     needle.push(b'#');
-    needle.extend_from_slice(id);
+    needle.extend_from_slice(id.as_bytes());
     document
         .windows(needle.len())
         .any(|w| w == needle.as_slice())

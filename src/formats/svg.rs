@@ -11,10 +11,10 @@ mod empty_groups;
 mod xinclude;
 
 use std::path::PathBuf;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
 use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg::{Options, Tree, fontdb};
+use resvg::usvg::{FontdbResolver, Options, Resolvers, Tree};
 
 use crate::{Error, Frame, Image, Limits, MemoryFormat, Result, Texture};
 
@@ -40,18 +40,21 @@ pub(crate) struct SvgOptions {
 /// Parse `bytes` into a usvg tree, running the XInclude pass first.
 pub(crate) fn parse_tree(bytes: &[u8], opts: &SvgOptions) -> Result<Tree> {
     let parse_opt = Options {
+        dpi: if opts.dpi > 0.0 { opts.dpi } else { 96.0 },
+        style_sheet: opts.stylesheet.clone(),
+        resources_dir: opts.resources_dir.clone(),
+        ..Default::default()
+    };
+    let resolvers = Resolvers {
         // Building the system database means scanning and mapping
         // every installed font, so it is only worth it for documents
         // that actually draw text. Icons, the overwhelming majority
         // of SVGs, skip it entirely.
-        fontdb: if opts.system_fonts && references_text(bytes) {
-            system_fontdb()
+        font: if opts.system_fonts && references_text(bytes) {
+            system_fonts()
         } else {
-            BUNDLED_FONTDB.clone()
+            &*BUNDLED_FONTS
         },
-        dpi: if opts.dpi > 0.0 { opts.dpi } else { 96.0 },
-        style_sheet: opts.stylesheet.clone(),
-        resources_dir: opts.resources_dir.clone(),
         ..Default::default()
     };
     let owned;
@@ -69,7 +72,7 @@ pub(crate) fn parse_tree(bytes: &[u8], opts: &SvgOptions) -> Result<Tree> {
         cleaned = stripped;
         svg_bytes = &cleaned;
     }
-    Tree::from_data(svg_bytes, &parse_opt).map_err(|e| Error::Malformed(e.to_string()))
+    Tree::from_data(svg_bytes, &parse_opt, &resolvers).map_err(|e| Error::Malformed(e.to_string()))
 }
 
 pub(crate) fn decode(bytes: &[u8], opts: &DecodeOptions) -> Result<Image> {
@@ -246,13 +249,16 @@ pub(crate) fn geometry(
     }
 }
 
-fn rect(r: resvg::usvg::Rect) -> [f64; 4] {
-    [
-        r.x() as f64,
-        r.y() as f64,
-        r.width() as f64,
-        r.height() as f64,
-    ]
+/// Nodes without a bounding box, such as empty groups, report zeros.
+fn rect(r: Option<resvg::usvg::Rect>) -> [f64; 4] {
+    r.map_or([0.0; 4], |r| {
+        [
+            r.x() as f64,
+            r.y() as f64,
+            r.width() as f64,
+            r.height() as f64,
+        ]
+    })
 }
 
 /// CSS length unit of a root `width`/`height` attribute. The
@@ -359,17 +365,11 @@ pub(crate) fn references_external_files(bytes: &[u8]) -> bool {
             Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e)) => {
                 for attr in e.attributes().with_checks(false).flatten() {
                     let key = attr.key.as_ref();
-                    if key != b"href" && !key.ends_with(b":href") {
+                    if key != "href" && !key.ends_with(":href") {
                         continue;
                     }
-                    let value = attr.value.as_ref();
-                    let value = value
-                        .iter()
-                        .position(|b| !b.is_ascii_whitespace())
-                        .map(|i| &value[i..])
-                        .unwrap_or(b"");
-                    if !value.is_empty() && !value.starts_with(b"#") && !value.starts_with(b"data:")
-                    {
+                    let value = attr.value.trim_ascii_start();
+                    if !value.is_empty() && !value.starts_with('#') && !value.starts_with("data:") {
                         return true;
                     }
                 }
@@ -413,21 +413,21 @@ pub(crate) fn intrinsic_dimensions(bytes: &[u8]) -> IntrinsicDimensions {
     loop {
         match reader.read_event() {
             Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e)) => {
-                if e.local_name().as_ref() == b"svg" {
+                if e.local_name().as_ref() == "svg" {
                     for attr in e.attributes().with_checks(false).flatten() {
                         let value = attr.value.as_ref();
                         match attr.key.as_ref() {
-                            b"width" => {
+                            "width" => {
                                 if let Some(l) = parse_length(value) {
                                     dims.width = l;
                                 }
                             }
-                            b"height" => {
+                            "height" => {
                                 if let Some(l) = parse_length(value) {
                                     dims.height = l;
                                 }
                             }
-                            b"viewBox" => dims.viewbox = parse_viewbox(value),
+                            "viewBox" => dims.viewbox = parse_viewbox(value),
                             _ => {}
                         }
                     }
@@ -443,8 +443,8 @@ pub(crate) fn intrinsic_dimensions(bytes: &[u8]) -> IntrinsicDimensions {
     dims
 }
 
-fn parse_length(raw: &[u8]) -> Option<SvgLength> {
-    let s = std::str::from_utf8(raw).ok()?.trim();
+fn parse_length(raw: &str) -> Option<SvgLength> {
+    let s = raw.trim();
     const UNITS: &[(&str, SvgUnit)] = &[
         ("%", SvgUnit::Percent),
         ("px", SvgUnit::Px),
@@ -480,9 +480,8 @@ fn strip_suffix_ignore_ascii_case<'a>(s: &'a str, suffix: &str) -> Option<&'a st
     tail.eq_ignore_ascii_case(suffix).then_some(head)
 }
 
-fn parse_viewbox(raw: &[u8]) -> Option<[f64; 4]> {
-    let s = std::str::from_utf8(raw).ok()?;
-    let mut parts = s
+fn parse_viewbox(raw: &str) -> Option<[f64; 4]> {
+    let mut parts = raw
         .split(|c: char| c.is_ascii_whitespace() || c == ',')
         .filter(|p| !p.is_empty());
     let mut vb = [0.0; 4];
@@ -492,19 +491,21 @@ fn parse_viewbox(raw: &[u8]) -> Option<[f64; 4]> {
     parts.next().is_none().then_some(vb)
 }
 
-/// Font database with a single bundled font, shared across every decode.
+/// Resolver for the single bundled font, shared across every decode.
 ///
-/// Building the database parses the embedded font, so it is done once and
-/// the resulting `Arc` is cloned per decode. All five generic families
-/// (serif, sans-serif, monospace, cursive, fantasy) are mapped to the
-/// bundled face: usvg's default font selector falls back to `Family::Serif`
-/// when a requested family is missing, so this single font handles all text
-/// rendering without any system font discovery, keeping the sandbox tight.
-static BUNDLED_FONTDB: LazyLock<Arc<fontdb::Database>> = LazyLock::new(|| {
-    let mut db = fontdb::Database::new();
-    db.load_font_data(include_bytes!("../../assets/Cantarell-Regular.ttf").to_vec());
-    set_generic_families(&mut db);
-    Arc::new(db)
+/// The embedded font is parsed once, when a document first needs it.
+/// All five generic families (serif, sans-serif, monospace, cursive,
+/// fantasy) are mapped to the bundled face: `FontdbResolver` falls back to
+/// `Family::Serif` when a requested family is missing, so this single font
+/// handles all text rendering without any system font discovery, keeping
+/// the sandbox tight.
+static BUNDLED_FONTS: LazyLock<FontdbResolver> = LazyLock::new(|| {
+    FontdbResolver::new(|| {
+        let mut db = fontdb::Database::new();
+        db.load_font_data(include_bytes!("../../assets/Cantarell-Regular.ttf").to_vec());
+        set_generic_families(&mut db);
+        db
+    })
 });
 
 fn set_generic_families(db: &mut fontdb::Database) {
@@ -515,17 +516,17 @@ fn set_generic_families(db: &mut fontdb::Database) {
     db.set_fantasy_family("Cantarell");
 }
 
-/// System font database plus the bundled fallback face, shared
-/// process-wide.
+/// Resolver for the system fonts plus the bundled fallback face,
+/// shared process-wide.
 ///
-/// Every file-backed face is converted to a shared memory map up
-/// front: parsing may later run on a landlocked worker thread that
-/// cannot open font files, and established mappings keep working
-/// there. Generic families stay mapped to the bundled Cantarell so
+/// The first call loads the database and converts every file-backed
+/// face to a shared memory map: parsing may later run on a landlocked
+/// worker thread that cannot open font files, and established mappings
+/// keep working there. Generic families stay mapped to the bundled Cantarell so
 /// output is deterministic; explicitly named families resolve
 /// against the system set.
-pub(crate) fn system_fontdb() -> Arc<fontdb::Database> {
-    static DB: LazyLock<Arc<fontdb::Database>> = LazyLock::new(|| {
+pub(crate) fn system_fonts() -> &'static FontdbResolver {
+    static FONTS: LazyLock<FontdbResolver> = LazyLock::new(|| {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
         db.load_font_data(include_bytes!("../../assets/Cantarell-Regular.ttf").to_vec());
@@ -537,9 +538,9 @@ pub(crate) fn system_fontdb() -> Arc<fontdb::Database> {
             // while mapped), the same trade every font stack makes.
             let _ = unsafe { db.make_shared_face_data(id) };
         }
-        Arc::new(db)
+        FontdbResolver::new(move || db)
     });
-    DB.clone()
+    &FONTS
 }
 
 #[cfg(test)]
